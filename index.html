@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Focus — Daily Timer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --cream: #F5F0E8;
+      --warm-dark: #1C1814;
+      --rust: #C45C26;
+      --rust-light: #E0794A;
+      --muted: #8C7B6A;
+      --ring-bg: rgba(196, 92, 38, 0.12);
+      --ring-fg: #C45C26;
+    }
+
+    body {
+      background: var(--cream);
+      color: var(--warm-dark);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      overflow: hidden;
+    }
+
+    /* Subtle grain texture */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3rem;
+      max-width: 420px;
+      width: 100%;
+    }
+
+    header {
+      text-align: center;
+    }
+
+    .wordmark {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.1rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .mode-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--rust);
+      margin-top: 0.4rem;
+      min-height: 1.2em;
+      transition: opacity 0.3s;
+    }
+
+    /* Ring timer */
+    .ring-wrap {
+      position: relative;
+      width: 240px;
+      height: 240px;
+      cursor: pointer;
+    }
+
+    .ring-wrap svg {
+      transform: rotate(-90deg);
+      width: 100%;
+      height: 100%;
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: var(--ring-bg);
+      stroke-width: 6;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--ring-fg);
+      stroke-width: 6;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke 0.4s;
+    }
+
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.2rem;
+    }
+
+    .time-display {
+      font-family: 'Playfair Display', serif;
+      font-size: 3.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--warm-dark);
+    }
+
+    .ring-hint {
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      opacity: 0.6;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.4rem;
+      width: 100%;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 0.8rem;
+    }
+
+    .btn {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      border: 1px solid transparent;
+      border-radius: 2px;
+      cursor: pointer;
+      padding: 0.65rem 1.6rem;
+      transition: all 0.15s;
+      outline: none;
+    }
+
+    .btn-primary {
+      background: var(--warm-dark);
+      color: var(--cream);
+      border-color: var(--warm-dark);
+    }
+
+    .btn-primary:hover {
+      background: var(--rust);
+      border-color: var(--rust);
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--muted);
+      border-color: rgba(140, 123, 106, 0.35);
+    }
+
+    .btn-secondary:hover {
+      color: var(--warm-dark);
+      border-color: var(--warm-dark);
+    }
+
+    /* Preset chips */
+    .presets {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .preset {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      border: 1px solid rgba(140, 123, 106, 0.3);
+      background: transparent;
+      color: var(--muted);
+      border-radius: 2px;
+      padding: 0.35rem 0.85rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .preset:hover, .preset.active {
+      border-color: var(--rust);
+      color: var(--rust);
+      background: rgba(196, 92, 38, 0.06);
+    }
+
+    /* Sessions */
+    .sessions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(140, 123, 106, 0.25);
+      transition: background 0.4s;
+    }
+
+    .dot.done {
+      background: var(--rust);
+    }
+
+    .sessions-label {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      margin-left: 0.4rem;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 2rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(120%);
+      background: var(--warm-dark);
+      color: var(--cream);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 0.7rem 1.6rem;
+      border-radius: 2px;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 100;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Break mode colors */
+    body.break-mode {
+      --rust: #3D7A6A;
+      --rust-light: #5AA890;
+      --ring-bg: rgba(61, 122, 106, 0.12);
+      --ring-fg: #3D7A6A;
+    }
+
+    @keyframes pulse-ring {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .ring-wrap.running .ring-progress {
+      animation: none;
+    }
+
+    /* Subtle fade-in */
+    .container {
+      animation: fadeUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="wordmark">Focus</div>
+      <div class="mode-label" id="modeLabel">Work Session</div>
+    </header>
+
+    <div class="ring-wrap" id="ringWrap" title="Click to start / pause">
+      <svg viewBox="0 0 100 100">
+        <circle class="ring-track" cx="50" cy="50" r="44"/>
+        <circle class="ring-progress" id="ringProgress" cx="50" cy="50" r="44"/>
+      </svg>
+      <div class="ring-center">
+        <div class="time-display" id="timeDisplay">25:00</div>
+        <div class="ring-hint" id="ringHint">tap to begin</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="btn-row">
+        <button class="btn btn-primary" id="startBtn">Start</button>
+        <button class="btn btn-secondary" id="resetBtn">Reset</button>
+      </div>
+
+      <div class="presets">
+        <button class="preset active" data-minutes="25" data-label="Work Session">25 min</button>
+        <button class="preset" data-minutes="50" data-label="Deep Work">50 min</button>
+        <button class="preset" data-minutes="5" data-label="Short Break" data-break="true">5 min break</button>
+        <button class="preset" data-minutes="15" data-label="Long Break" data-break="true">15 min break</button>
+      </div>
+
+      <div class="sessions">
+        <div class="dot" id="d1"></div>
+        <div class="dot" id="d2"></div>
+        <div class="dot" id="d3"></div>
+        <div class="dot" id="d4"></div>
+        <span class="sessions-label" id="sessionLabel">0 sessions today</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CIRCUMFERENCE = 2 * Math.PI * 44;
+
+    const ringProgress = document.getElementById('ringProgress');
+    const timeDisplay = document.getElementById('timeDisplay');
+    const ringHint = document.getElementById('ringHint');
+    const startBtn = document.getElementById('startBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const ringWrap = document.getElementById('ringWrap');
+    const modeLabel = document.getElementById('modeLabel');
+    const sessionLabel = document.getElementById('sessionLabel');
+    const toast = document.getElementById('toast');
+    const dots = [document.getElementById('d1'), document.getElementById('d2'),
+                  document.getElementById('d3'), document.getElementById('d4')];
+
+    ringProgress.style.strokeDasharray = CIRCUMFERENCE;
+    ringProgress.style.strokeDashoffset = 0;
+
+    let totalSeconds = 25 * 60;
+    let remaining = totalSeconds;
+    let running = false;
+    let interval = null;
+    let sessions = parseInt(localStorage.getItem('focus_sessions') || '0');
+    let isBreak = false;
+    let activePreset = null;
+
+    function formatTime(s) {
+      const m = Math.floor(s / 60);
+      const sec = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
+
+    function updateRing() {
+      const pct = remaining / totalSeconds;
+      ringProgress.style.strokeDashoffset = CIRCUMFERENCE * (1 - pct);
+    }
+
+    function updateDots() {
+      dots.forEach((d, i) => {
+        d.classList.toggle('done', i < (sessions % 4 === 0 && sessions > 0 ? 4 : sessions % 4));
+      });
+      const s = sessions;
+      sessionLabel.textContent = `${s} session${s !== 1 ? 's' : ''} today`;
+    }
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    function tick() {
+      if (remaining <= 0) {
+        clearInterval(interval);
+        running = false;
+        startBtn.textContent = 'Start';
+        ringHint.textContent = 'tap to begin';
+        ringWrap.classList.remove('running');
+        if (!isBreak) {
+          sessions++;
+          localStorage.setItem('focus_sessions', sessions);
+          updateDots();
+          showToast('Session complete — take a break');
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('Focus', { body: 'Session complete! Take a break.' });
+          }
+        } else {
+          showToast('Break over — back to work');
+        }
+        return;
+      }
+      remaining--;
+      timeDisplay.textContent = formatTime(remaining);
+      updateRing();
+    }
+
+    function toggle() {
+      if (running) {
+        clearInterval(interval);
+        running = false;
+        startBtn.textContent = 'Resume';
+        ringHint.textContent = 'paused';
+        ringWrap.classList.remove('running');
+      } else {
+        running = true;
+        startBtn.textContent = 'Pause';
+        ringHint.textContent = 'in progress';
+        ringWrap.classList.add('running');
+        interval = setInterval(tick, 1000);
+        if ('Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission();
+        }
+      }
+    }
+
+    function reset() {
+      clearInterval(interval);
+      running = false;
+      remaining = totalSeconds;
+      timeDisplay.textContent = formatTime(remaining);
+      updateRing();
+      startBtn.textContent = 'Start';
+      ringHint.textContent = 'tap to begin';
+      ringWrap.classList.remove('running');
+    }
+
+    function setPreset(minutes, label, breakMode) {
+      reset();
+      totalSeconds = minutes * 60;
+      remaining = totalSeconds;
+      timeDisplay.textContent = formatTime(remaining);
+      modeLabel.textContent = label;
+      isBreak = !!breakMode;
+      updateRing();
+      document.body.classList.toggle('break-mode', isBreak);
+    }
+
+    startBtn.addEventListener('click', toggle);
+    resetBtn.addEventListener('click', reset);
+    ringWrap.addEventListener('click', (e) => {
+      if (e.target === ringWrap || e.target.closest('svg') || e.target === timeDisplay || e.target === ringHint) {
+        toggle();
+      }
+    });
+
+    document.querySelectorAll('.preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        setPreset(
+          parseInt(btn.dataset.minutes),
+          btn.dataset.label,
+          btn.dataset.break === 'true'
+        );
+      });
+    });
+
+    updateDots();
+    updateRing();
+  </script>
+</body>
+</html>
